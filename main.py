@@ -13,7 +13,7 @@ from src.popular.srcpopular import popular_bp
 from src.schedule.srcschedule import schedule_bp
 from src.donghua.srcdonghua import donghua_bp
 from src.genre.srcgenre import genre_bp
-from src.search.srcsearch import search_bp  # <--- IMPORT SEARCH BP
+from src.search.srcsearch import search_bp
 
 app = Flask(__name__)
 CORS(app)
@@ -31,7 +31,7 @@ app.register_blueprint(popular_bp, url_prefix='/api')
 app.register_blueprint(schedule_bp, url_prefix='/api')
 app.register_blueprint(donghua_bp, url_prefix='/api')
 app.register_blueprint(genre_bp, url_prefix='/api')
-app.register_blueprint(search_bp, url_prefix='/api')  # <--- REGISTER SEARCH BP
+app.register_blueprint(search_bp, url_prefix='/api')
 
 @app.route("/", methods=["GET"])
 def index():
@@ -50,7 +50,7 @@ def index():
             "donghua": "/api/donghua?page=1",
             "genre": "/api/genre",
             "genre_detail": "/api/genre/action?page=1",
-            "search": "/api/search?query=youkoso&page=1",  # <--- INFO ENDPOINT SEARCH
+            "search": "/api/search?query=youkoso&page=1",
             "detail": "/api/detail/<slug_anime>", 
             "streaming": "/api/streaming/<slug_streaming>" 
         }

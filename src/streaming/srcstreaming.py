@@ -6,8 +6,7 @@ from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 import urllib.parse
 import time
-import traceback
-import threading  # 👈 WAJIB IMPORT INI
+import threading
 
 streaming_bp = Blueprint('streaming', __name__)
 
@@ -18,7 +17,7 @@ video_cache = {}
 CACHE_EXPIRE = 7200
 
 # ==========================================
-# 2. SETUP SELENIUM (STANDBY MODE)
+# 2. SETUP SELENIUM (EXTREME LIGHTWEIGHT MODE)
 # ==========================================
 chrome_options = Options()
 chrome_options.add_argument('--headless')
@@ -26,35 +25,73 @@ chrome_options.add_argument('--no-sandbox')
 chrome_options.add_argument('--disable-dev-shm-usage')
 chrome_options.add_argument('--disable-gpu')
 chrome_options.add_argument('--mute-audio')
+chrome_options.add_argument('--disable-extensions')
+chrome_options.add_argument('--disable-notifications')
 chrome_options.add_argument('--disable-blink-features=AutomationControlled')
-chrome_options.page_load_strategy = 'eager' 
+
+# 🚀 TAMBAHAN FLAG OPTIMASI CPU & RAM EKSTREM
+chrome_options.add_argument('--disable-background-networking')
+chrome_options.add_argument('--disable-background-timer-throttling')
+chrome_options.add_argument('--disable-client-side-phishing-detection')
+chrome_options.add_argument('--disable-default-apps')
+chrome_options.add_argument('--disable-hang-monitor')
+chrome_options.add_argument('--disable-popup-blocking')
+chrome_options.add_argument('--disable-prompt-on-repost')
+chrome_options.add_argument('--disable-sync')
+chrome_options.add_argument('--metrics-recording-only')
+chrome_options.add_argument('--no-first-run')
+chrome_options.add_argument('--safebrowsing-disable-auto-update')
+chrome_options.add_argument('--disable-features=site-per-process') # Hemat RAM drastis
+chrome_options.add_argument('--blink-settings=imagesEnabled=false') # Matiin render gambar dari mesinnya langsung
+
+chrome_options.page_load_strategy = 'eager'
 
 prefs = {
     "profile.managed_default_content_settings.images": 2, 
-    "profile.managed_default_content_settings.stylesheet": 2, 
-    "profile.managed_default_content_settings.fonts": 2 
+    "profile.managed_default_content_settings.stylesheets": 2, 
+    "profile.managed_default_content_settings.fonts": 2,
+    "profile.default_content_setting_values.popups": 2,
+    "profile.managed_default_content_settings.media_stream": 2 # Blokir pre-load media bawaan
 }
 chrome_options.add_experimental_option("prefs", prefs)
 
 chrome_options.binary_location = '/data/data/com.termux/files/usr/bin/chromium-browser'
 service = Service('/data/data/com.termux/files/usr/bin/chromedriver')
 
-# 👈 JURUS RAHASIANYA DI SINI
-print("🔥 Menyiapkan Browser Standby...")
+print("🔥 Menyiapkan Browser Standby Extreme Ringan...")
 global_driver = webdriver.Chrome(service=service, options=chrome_options)
-driver_lock = threading.Lock() # Bikin antrean biar browser gak nge-bug kalau diakses 2 orang barengan
-print("✅ Browser Ready!")
+driver_lock = threading.Lock()
+
+# ========================================================
+# JURUS RAHASIA: BRUTAL CDP NETWORK BLOCKER
+# ========================================================
+global_driver.execute_cdp_cmd('Network.enable', {})
+global_driver.execute_cdp_cmd('Network.setBlockedURLs', {
+    'urls': [
+        # Blokir layanan pihak ketiga
+        '*googletagmanager.com*', '*telegram.org*', '*kuramachat.com*', '*onesignal.com*', 
+        '*google-analytics.com*', '*doubleclick.net*', '*facebook.net*',
+        # Blokir SEMUA ekstensi file statis (Bikin load HTML instan)
+        '*.jpg', '*.jpeg', '*.png', '*.gif', '*.webp', '*.svg', '*.ico', 
+        '*.css', '*.woff', '*.woff2', '*.ttf', '*.eot',
+        '*.xml', '*banner*'
+    ]
+})
+print("✅ Browser Ready & Mode Brutal Aktif!")
 
 # ==========================================
 # 3. ROUTE PROXY
 # ==========================================
 @streaming_bp.route("/proxy_play")
 def proxy_play():
-    # ... (Isi Proxy Play lu sama kayak sebelumnya, nggak ada yang diubah) ...
     video_url = request.args.get('url')
     if not video_url: return "URL tidak ditemukan", 400
     session = req.Session()
-    session.headers.update({"User-Agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Mobile Safari/537.36", "Referer": "https://v18.kuramanime.ing/", "Origin": "https://v18.kuramanime.ing"})
+    session.headers.update({
+        "User-Agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Mobile Safari/537.36", 
+        "Referer": "https://v18.kuramanime.ing/", 
+        "Origin": "https://v18.kuramanime.ing"
+    })
     range_header = request.headers.get('Range', None)
     if range_header: session.headers['Range'] = range_header
     try:
@@ -71,7 +108,6 @@ def proxy_play():
 # ==========================================
 @streaming_bp.route("/<path:slug_streaming>", methods=["GET"])
 def get_video(slug_streaming):
-    # Cek Cache dulu (Loading 0 detik)
     current_time = time.time()
     if slug_streaming in video_cache:
         if current_time - video_cache[slug_streaming]['timestamp'] < CACHE_EXPIRE:
@@ -84,12 +120,13 @@ def get_video(slug_streaming):
         slug_clean = slug_streaming.strip('/')
         url_target = f"{domain_utama}/anime/{slug_clean}"
         
-        # 👈 PAKE BROWSER STANDBY DENGAN SISTEM ANTREAN
         with driver_lock:
             global_driver.get(url_target)
             
             try:
-                WebDriverWait(global_driver, 5).until(
+                # 🚀 KUNCI SPEED: poll_frequency=0.1 bikin dia ngecek per 100ms. 
+                # Begitu video muncul di detik 1.1, dia langsung tangkep tanpa nunggu genap.
+                WebDriverWait(global_driver, 2.5, poll_frequency=0.1).until(
                     lambda d: d.execute_script("return document.querySelectorAll('video source').length > 0 || document.querySelectorAll('video').length > 0")
                 )
             except:
@@ -101,16 +138,13 @@ def get_video(slug_streaming):
                 for (var i = 0; i < sources.length; i++) {
                     var src = sources[i].src;
                     if (!src || src.startsWith('blob:')) continue;
-                    
                     var res = sources[i].getAttribute('size') || sources[i].getAttribute('label');
                     if (!res) {
                         if (src.includes('720p')) res = '720p';
                         else if (src.includes('480p')) res = '480p';
                         else if (src.includes('360p')) res = '360p';
                     } else res = res + (String(res).includes('p') ? '' : 'p');
-                    
                     if (res) results[res] = src;
-                    else results['Res_' + i] = src;
                 }
                 if (Object.keys(results).length === 0) {
                     var vids = document.querySelectorAll('video');
